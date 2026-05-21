@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The user's unique ID" },
+        "email": { "type": "string", "format": "email", "description": "The user's email address" },
+        "displayName": { "type": "string", "description": "The user's display name" },
+        "role": { "type": "string", "enum": ["admin", "user"], "description": "The user's role" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Bank account information",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "description": "The account's unique ID" },
+        "userId": { "type": "string", "description": "The ID of the user who owns the account" },
+        "name": { "type": "string", "description": "The account's name" },
+        "officialName": { "type": "string", "description": "The account's official name" },
+        "type": { "type": "string", "description": "The account's type" },
+        "subtype": { "type": "string", "description": "The account's subtype" },
+        "balances": { "type": "object", "description": "The account's balances" }
+      },
+      "required": ["accountId", "userId", "name"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Bank transaction information",
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "description": "The transaction's unique ID" },
+        "userId": { "type": "string", "description": "The ID of the user who owns the transaction" },
+        "accountId": { "type": "string", "description": "The ID of the account the transaction belongs to" },
+        "date": { "type": "string", "format": "date", "description": "The transaction's date" },
+        "amount": { "type": "number", "description": "The transaction's amount" },
+        "isoCurrencyCode": { "type": "string", "description": "The transaction's currency code" },
+        "name": { "type": "string", "description": "The transaction's name" },
+        "merchantName": { "type": "string", "description": "The transaction's merchant name" },
+        "pending": { "type": "boolean", "description": "Whether the transaction is pending" },
+        "category": { "type": "array", "items": { "type": "string" }, "description": "The transaction's categories" }
+      },
+      "required": ["transactionId", "userId", "accountId", "date", "amount", "name"]
+    },
+    "WebhookEvent": {
+      "title": "WebhookEvent",
+      "description": "Received webhook events",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The event's unique ID" },
+        "type": { "type": "string", "description": "The event's type" },
+        "payload": { "type": "object", "description": "The event's payload" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "The event's timestamp" }
+      },
+      "required": ["id", "type", "payload", "timestamp"]
+    },
+    "CrossAppMessage": {
+      "title": "CrossAppMessage",
+      "description": "Messages sent between apps",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The message's unique ID" },
+        "text": { "type": "string", "description": "The message's text" },
+        "senderApp": { "type": "string", "description": "The ID of the app that sent the message" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "The message's timestamp" }
+      },
+      "required": ["id", "text", "senderApp", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/accounts/{accountId}": {
+      "schema": "Account",
+      "description": "Bank accounts"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Bank transactions"
+    },
+    "/webhooks/{webhookId}": {
+      "schema": "WebhookEvent",
+      "description": "Webhook events"
+    },
+    "/cross_app_messages/{messageId}": {
+      "schema": "CrossAppMessage",
+      "description": "Cross-app messages"
+    }
+  }
+}

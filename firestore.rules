@@ -1,0 +1,174 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string (optional)
+    //   - role: string (optional, enum: ['admin', 'user'])
+    //
+    // Collection: accounts
+    // Document ID: {accountId}
+    // Fields:
+    //   - accountId: string (required)
+    //   - userId: string (required)
+    //   - name: string (required)
+    //   - officialName: string (optional)
+    //   - type: string (optional)
+    //   - subtype: string (optional)
+    //   - balances: map (optional)
+    //
+    // Collection: transactions
+    // Document ID: {transactionId}
+    // Fields:
+    //   - transactionId: string (required)
+    //   - userId: string (required)
+    //   - accountId: string (required)
+    //   - date: string (required, format: date)
+    //   - amount: number (required)
+    //   - isoCurrencyCode: string (optional)
+    //   - name: string (required)
+    //   - merchantName: string (optional)
+    //   - pending: bool (optional)
+    //   - category: list (optional)
+    //
+    // Collection: webhooks
+    // Document ID: {webhookId}
+    // Fields:
+    //   - id: string (required)
+    //   - type: string (required)
+    //   - payload: map (required)
+    //   - timestamp: string (required, format: date-time)
+    //
+    // Collection: cross_app_messages
+    // Document ID: {messageId}
+    // Fields:
+    //   - id: string (required)
+    //   - text: string (required)
+    //   - senderApp: string (required)
+    //   - timestamp: string (required, format: date-time)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "sovereignties3@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDate(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}$");
+    }
+
+    function isValidDateTime(dateTimeStr) {
+      return dateTimeStr is string && dateTimeStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email']) &&
+        data.uid is string && data.uid.size() > 0 &&
+        data.email is string && isValidEmail(data.email) &&
+        (!('role' in data) || data.role in ['admin', 'user']);
+    }
+
+    function isValidAccount(data) {
+      return data.keys().hasAll(['accountId', 'userId', 'name']) &&
+        data.accountId is string && data.accountId.size() > 0 &&
+        data.userId is string && data.userId.size() > 0 &&
+        data.name is string && data.name.size() > 0 && data.name.size() < 100;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['transactionId', 'userId', 'accountId', 'date', 'amount', 'name']) &&
+        data.transactionId is string && data.transactionId.size() > 0 &&
+        data.userId is string && data.userId.size() > 0 &&
+        data.accountId is string && data.accountId.size() > 0 &&
+        isValidDate(data.date) &&
+        data.amount is number &&
+        data.name is string && data.name.size() > 0 && data.name.size() < 200;
+    }
+
+    function isValidWebhook(data) {
+      return data.keys().hasAll(['id', 'type', 'payload', 'timestamp']) &&
+        data.id is string && data.id.size() > 0 &&
+        data.type is string && data.type.size() > 0 &&
+        data.payload is map &&
+        isValidDateTime(data.timestamp);
+    }
+
+    function isValidCrossAppMessage(data) {
+      return data.keys().hasAll(['id', 'text', 'senderApp', 'timestamp']) &&
+        data.id is string && data.id.size() > 0 &&
+        data.text is string && data.text.size() > 0 && data.text.size() < 2000 &&
+        data.senderApp is string && data.senderApp.size() > 0 &&
+        isValidDateTime(data.timestamp);
+    }
+
+    // ===============================================================
+    // Match Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(userId) || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(userId) || isAdmin()) && 
+        (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /accounts/{accountId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
+      allow create: if isAuthenticated() && isValidAccount(request.resource.data) && (isOwner(request.resource.data.userId) || isAdmin());
+      allow update: if isAuthenticated() && isValidAccount(request.resource.data) && (isOwner(resource.data.userId) || isAdmin()) &&
+        request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
+      allow create: if isAuthenticated() && isValidTransaction(request.resource.data) && (isOwner(request.resource.data.userId) || isAdmin());
+      allow update: if isAuthenticated() && isValidTransaction(request.resource.data) && (isOwner(resource.data.userId) || isAdmin()) &&
+        request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
+    }
+
+    match /webhooks/{webhookId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin(); // Only admins (or the server) can create webhooks
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /cross_app_messages/{messageId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidCrossAppMessage(request.resource.data);
+      allow update: if false; // Messages are immutable
+      allow delete: if isAdmin();
+    }
+  }
+}
